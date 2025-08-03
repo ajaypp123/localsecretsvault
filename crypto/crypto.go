@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"io"
 )
 
@@ -36,6 +37,9 @@ func Encrypt(plaintext string) (string, error) {
 
 // Decrypt decrypts the base64 encoded cipher text and returns the plain text.
 func Decrypt(cipherText string) (string, error) {
+	if len(encryptionKey) != 32 {
+		return "", fmt.Errorf("invalid encryption key length")
+	}
 	data, err := base64.StdEncoding.DecodeString(cipherText)
 	if err != nil {
 		return "", err
@@ -49,7 +53,7 @@ func Decrypt(cipherText string) (string, error) {
 		return "", err
 	}
 	if len(data) < aesGCM.NonceSize() {
-		return "", err
+		return "", fmt.Errorf("ciphertext too short")
 	}
 	nonce, ciphertext := data[:aesGCM.NonceSize()], data[aesGCM.NonceSize():]
 	plain, err := aesGCM.Open(nil, nonce, ciphertext, nil)

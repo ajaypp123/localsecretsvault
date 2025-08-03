@@ -10,6 +10,9 @@ import (
 // ListNamespaces reads the kubeconfig from $KUBECONFIG or ~/.kube/config and returns all namespace names.
 func ListNamespaces() ([]string, error) {
 	cs, err := GetClientset()
+	if err != nil {
+		return nil, fmt.Errorf("error getting clientset: %w", err)
+	}
 
 	// List namespaces.
 	nsList, err := cs.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})

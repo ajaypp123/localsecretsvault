@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
 	"strings"
 
@@ -22,10 +20,15 @@ type SecretRequest struct {
 
 // SetupRoutes registers the endpoints.
 func SetupRoutes(router *gin.Engine) {
-	router.POST("/v1/namespaces/:namespace/secrets", createSecret)
-	router.GET("/v1/namespaces/:namespace/secrets/:id", getSecret)
-	router.POST("/v1/namespaces/:namespace/secrets/:id/rotate", rotateSecret)
+	// work with valt secret
+
+	// Api to fetch all secret from namespace from store and should return name and id of secrets
 	router.GET("/v1/namespaces/:namespace/secrets", listNamespaceSecrets)
+
+	// Api to fetch secret name from id from store and return secret data
+	router.GET("/v1/namespaces/:namespace/secrets/:id", getSecret)
+
+	// Api to fetch all secret, id from all namespace and return structire data
 	router.GET("/v1/secrets", listAllSecrets)
 
 	// sync all secret
@@ -33,47 +36,20 @@ func SetupRoutes(router *gin.Engine) {
 	router.POST("/v1/sync/secrets", syncAllSecrets)
 }
 
-func createSecret(c *gin.Context) {
+func listNamespaceSecrets(c *gin.Context) {
 	namespace := strings.TrimSpace(c.Param("namespace"))
-	if namespace == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "namespace required"})
-		return
+	ids := store.ListSecrets(namespace)
+	secrets := make([]map[string]string, 0, len(ids))
+	for _, id := range ids {
+		secret, found := store.GetSecret(namespace, id)
+		if found {
+			secrets = append(secrets, map[string]string{
+				"id":   id,
+				"name": secret.Name,
+			})
+		}
 	}
-
-	var req SecretRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON payload"})
-		return
-	}
-
-	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Value) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "name and value are required"})
-		return
-	}
-	if len(req.Value) > 1024 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "value exceeds maximum length"})
-		return
-	}
-
-	encryptedValue, err := crypto.Encrypt(req.Value)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "encryption failed"})
-		return
-	}
-
-	// Generate unique secret ID
-	secretID, err := store.GenerateUUID()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate secret ID"})
-		return
-	}
-
-	secret := store.Secret{
-		Name:           req.Name,
-		EncryptedValue: encryptedValue,
-	}
-	store.SaveSecret(namespace, secretID, secret)
-	c.JSON(http.StatusCreated, gin.H{"id": secretID})
+	c.JSON(http.StatusOK, gin.H{"secrets": secrets})
 }
 
 func getSecret(c *gin.Context) {
@@ -92,43 +68,23 @@ func getSecret(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"name": secret.Name, "value": decrypted})
 }
 
-func rotateSecret(c *gin.Context) {
-	namespace := strings.TrimSpace(c.Param("namespace"))
-	id := c.Param("id")
-	secret, found := store.GetSecret(namespace, id)
-	if !found {
-		c.JSON(http.StatusNotFound, gin.H{"error": "secret not found"})
-		return
-	}
-	// Generate new random value (e.g., 16 bytes hex encoded)
-	newValBytes := make([]byte, 16)
-	_, err := rand.Read(newValBytes)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate new value"})
-		return
-	}
-	newValue := hex.EncodeToString(newValBytes)
-	encrypted, err := crypto.Encrypt(newValue)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "encryption failed"})
-		return
-	}
-	secret.EncryptedValue = encrypted
-	store.SaveSecret(namespace, id, secret)
-	c.JSON(http.StatusOK, gin.H{"new_value": newValue})
-}
-
-func listNamespaceSecrets(c *gin.Context) {
-	namespace := strings.TrimSpace(c.Param("namespace"))
-	ids := store.ListSecrets(namespace)
-	c.JSON(http.StatusOK, gin.H{"secrets": ids})
-}
-
 func listAllSecrets(c *gin.Context) {
 	all := store.ListAllSecrets()
-	c.JSON(http.StatusOK, gin.H{"secrets": all})
+	structuredSecrets := make([]map[string]interface{}, 0)
+	for namespace, ids := range all {
+		for _, id := range ids {
+			secret, found := store.GetSecret(namespace, id)
+			if found {
+				structuredSecrets = append(structuredSecrets, map[string]interface{}{
+					"namespace": namespace,
+					"id":        id,
+					"name":      secret.Name,
+				})
+			}
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"secrets": structuredSecrets})
 }
-
 
 // SyncNamespaceSecret fetches all secrets from the given namespace and stores them.
 func syncNamespaceSecret(c *gin.Context) {
