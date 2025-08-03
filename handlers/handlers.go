@@ -65,10 +65,20 @@ func getSecret(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "decryption failed, error: " + err.Error()})
 		return
 	}
+	decryptedData := make(map[string]string)
+	for _, pair := range strings.Split(decrypted, ";") {
+		if pair == "" {
+			continue
+		}
+		kv := strings.SplitN(pair, "=", 2)
+		if len(kv) == 2 {
+			decryptedData[kv[0]] = kv[1]
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"namespace": namespace,
 		"id":        id,
-		"data":      decrypted,
+		"data":      decryptedData,
 	})
 }
 
