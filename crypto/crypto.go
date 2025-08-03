@@ -38,27 +38,27 @@ func Encrypt(plaintext string) (string, error) {
 // Decrypt decrypts the base64 encoded cipher text and returns the plain text.
 func Decrypt(cipherText string) (string, error) {
 	if len(encryptionKey) != 32 {
-		return "", fmt.Errorf("invalid encryption key length")
+		return "", fmt.Errorf("invalid encryption key length: %d", len(encryptionKey))
 	}
 	data, err := base64.StdEncoding.DecodeString(cipherText)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to decode base64 ciphertext: %v", err)
 	}
 	block, err := aes.NewCipher(encryptionKey)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create AES cipher: %v", err)
 	}
 	aesGCM, err := cipher.NewGCM(block)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create AES-GCM: %v", err)
 	}
 	if len(data) < aesGCM.NonceSize() {
-		return "", fmt.Errorf("ciphertext too short")
+		return "", fmt.Errorf("ciphertext too short: %d bytes", len(data))
 	}
 	nonce, ciphertext := data[:aesGCM.NonceSize()], data[aesGCM.NonceSize():]
 	plain, err := aesGCM.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to decrypt ciphertext: %v", err)
 	}
 	return string(plain), nil
 }

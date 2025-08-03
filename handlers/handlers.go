@@ -62,10 +62,14 @@ func getSecret(c *gin.Context) {
 	}
 	decrypted, err := crypto.Decrypt(secret.EncryptedValue)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "decryption failed"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "decryption failed, error: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"name": secret.Name, "value": decrypted})
+	c.JSON(http.StatusOK, gin.H{
+		"namespace": namespace,
+		"id":        id,
+		"data":      decrypted,
+	})
 }
 
 func listAllSecrets(c *gin.Context) {
@@ -106,10 +110,18 @@ func syncNamespaceSecret(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to read secret %s: %v", secretName, err)})
 			return
 		}
-		secretVal := fmt.Sprintf("%v", data) // string representation of secret data
+		formattedData := ""
+		for key, value := range data {
+			formattedData += fmt.Sprintf("%s=%s;", key, string(value))
+		}
+		encryptedValue, err := crypto.Encrypt(formattedData)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to encrypt secret %s: %v", secretName, err)})
+			return
+		}
 		store.SaveSecret(namespace, secretName, store.Secret{
 			Name:           secretName,
-			EncryptedValue: secretVal,
+			EncryptedValue: encryptedValue,
 		})
 	}
 
@@ -138,10 +150,17 @@ func syncAllSecrets(c *gin.Context) {
 			if err != nil {
 				continue
 			}
-			secretVal := fmt.Sprintf("%v", data)
+			formattedData := ""
+			for key, value := range data {
+				formattedData += fmt.Sprintf("%s=%s;", key, string(value))
+			}
+			encryptedValue, err := crypto.Encrypt(formattedData)
+			if err != nil {
+				continue
+			}
 			store.SaveSecret(ns, secretName, store.Secret{
 				Name:           secretName,
-				EncryptedValue: secretVal,
+				EncryptedValue: encryptedValue,
 			})
 			totalSecrets++
 		}

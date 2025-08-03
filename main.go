@@ -12,6 +12,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func init() {
+	gin.SetMode(gin.DebugMode)
+	log.Println("Server running in debug mode.")
+
+	secretKey := os.Getenv("SECRET_KEY")
+	if len(secretKey) != 32 {
+		log.Fatalf("SECRET_KEY must be 32 bytes, got %d bytes", len(secretKey))
+	}
+	crypto.SetKey([]byte(secretKey))
+	log.Println("Encryption key set successfully.")
+}
+
 func main() {
 	// Load SECRET_KEY from environment or generate a random 32-byte key
 	secretKey := os.Getenv("SECRET_KEY")
